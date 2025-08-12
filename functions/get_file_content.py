@@ -4,7 +4,7 @@ from google.genai import types
 
 schema_get_file_content = types.FunctionDeclaration(
     name="get_file_content",
-    description="Returns the content of a file within a permitted working directory, with length capped at MAX_CHARS",
+    description=f"Returns the content of a file within a permitted working directory, with length capped at { MAX_CHARS }",
     parameters=types.Schema(
         type=types.Type.OBJECT,
         properties={

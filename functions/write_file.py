@@ -25,7 +25,8 @@ def write_file(working_dir, file_path, content):
 
     if not abs_full_path.startswith(abs_working_dir):
         return f'Error: Cannot write to "{file_path}" as it is outside the permitted working directory'
-
+    if os.path.exists(abs_full_path) and os.path.isdir(abs_full_path):
+        return f'Error: "{file_path}" is a directory, not a file'
     try:
         os.makedirs(os.path.dirname(abs_full_path), exist_ok=True)
 
@@ -33,4 +34,4 @@ def write_file(working_dir, file_path, content):
             f.write(content)
         return f'Successfully wrote to "{file_path}" ({len(content)} characters written)'
     except Exception as e:
-        return f'Error: {e}'
+        return f'Error: writing to file: {e}'

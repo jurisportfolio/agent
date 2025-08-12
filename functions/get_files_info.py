@@ -15,10 +15,10 @@ schema_get_files_info = types.FunctionDeclaration(
     ),
 )
 
-def get_files_info(working_directory, directory="."):
+def get_files_info(working_dir, directory="."):
 
-   abs_working_dir = os.path.abspath(working_directory)
-   abs_full_path = os.path.abspath(os.path.join(working_directory, directory))
+   abs_working_dir = os.path.abspath(working_dir)
+   abs_full_path = os.path.abspath(os.path.join(working_dir, directory))
 
    if not abs_full_path.startswith(abs_working_dir):
        return f'Error: Cannot list "{directory}" as it is outside the permitted working directory'
@@ -41,9 +41,3 @@ def get_files_info(working_directory, directory="."):
    except Exception as e:
       return f'Error listing files: {e}'
 
-def main():
-   result = get_files_info("calculator", ".")
-   print(result)
-
-if __name__ == "__main__":
-   main()

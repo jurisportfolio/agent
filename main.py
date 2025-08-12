@@ -1,22 +1,11 @@
 import os
 import sys
+from google.genai import types
+from call_function import call_function, available_functions
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
-from config import SYSTEM_PROMPT
-from functions.get_files_info import schema_get_files_info, get_files_info
-from functions.get_file_content import schema_get_file_content, get_file_content
-from functions.run_python_file import schema_run_python_file, run_python_file
-from functions.write_file import schema_write_file, write_file
-
-available_functions = types.Tool(
-    function_declarations=[
-        schema_get_files_info,
-        schema_get_file_content,
-        schema_run_python_file,
-        schema_write_file,
-    ]
-)
+from prompts import SYSTEM_PROMPT
+from config import  MAX_ITERS
 
 def main():
     load_dotenv()
@@ -33,56 +22,13 @@ def main():
         print('Example: python main.py "How do I build a calculator app?"')
         sys.exit(1)
 
+    user_prompt = " ".join(args)
     api_key = os.environ.get("GEMINI_API_KEY")
     client = genai.Client(api_key=api_key)
+    answer = agent_answer(client, user_prompt, verbose)
+    print(f'Final response:')
+    print(f'{answer}')
 
-    user_prompt = " ".join(args)
-
-    if verbose:
-        print(f"User prompt: {user_prompt}\n")
-
-    messages = [
-        types.Content(role="user", parts=[types.Part(text=user_prompt)]),
-    ]
-
-    generate_content(client, messages, verbose)
-
-def call_function(function_call_part, verbose=False):
-    function_name = function_call_part.name
-    args = function_call_part.args
-    if verbose:
-        print(f"Calling function: {function_name}({args})")
-    else:
-        print(f" - Calling function: {function_name}")
-
-    functions = {
-        "get_files_info": lambda: get_files_info("./calculator", **args),
-        "get_file_content": lambda: get_file_content("./calculator", **args),
-        "run_python_file": lambda: run_python_file("./calculator", **args),
-        "write_file": lambda: write_file("./calculator", **args),
-    }
-
-    if function_name in functions:
-        function_result = functions[function_name]()
-        return types.Content(
-            role="tool",
-            parts=[
-                types.Part.from_function_response(
-                    name=function_name,
-                    response={"result": function_result},
-                )
-            ],
-        )
-    else:
-        return types.Content(
-            role="tool",
-            parts=[
-                types.Part.from_function_response(
-                    name=function_name,
-                    response={"error": f"Unknown function: {function_name}"},
-                )
-            ],
-        )
 
 def generate_content(client, messages, verbose):
 
@@ -98,15 +44,53 @@ def generate_content(client, messages, verbose):
         print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
         print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
+    return response
 
-    for function_call_part in response.function_calls or []:
-        result = call_function(function_call_part, verbose)
+def agent_answer(client, user_prompt, verbose):
+
+    if verbose:
+        print(f"User prompt: {user_prompt}\n")
+
+    messages = [
+        types.Content(role="user", parts=[types.Part(text=user_prompt)]),
+    ]
+
+    iters = 0
+    while True:
+        if iters > MAX_ITERS:
+            print(f'Maximum iterations ({MAX_ITERS}) reached')
+            sys.exit(1)
+
         try:
-            response_data = result.parts[0].function_response.response
-        except (AttributeError, IndexError):
-            raise RuntimeError(f"Fatal error: No valid response from function '{function_call_part.name}'")
+            response = generate_content(client, messages, verbose)
+            if response.candidates:
+                for candidate in response.candidates:
+                    messages.append(candidate.content)
 
-        print(f"-> {response_data}")
+            if not response.function_calls:
+                return response.text
+                break
+
+            function_responses = []
+            for function_call_part in response.function_calls:
+                result = call_function(function_call_part, verbose)
+                response_data = result.parts[0].function_response.response
+                if (
+                    not result.parts
+                    or not result.parts[0].function_response
+                ):
+                    raise Exception("empty function call result")
+
+                if verbose:
+                    print(f"-> {response_data}")
+                function_responses.append(result.parts[0])
+                if not function_responses:
+                    raise Exception("no function responses generated, exiting.")
+
+            messages.append(types.Content(role="tool", parts=function_responses))
+
+        except Exception as e:
+            print(f'Error: Problem with content generation {e}')
 
 if __name__ == "__main__":
     main()
